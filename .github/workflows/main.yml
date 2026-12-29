@@ -1,0 +1,158 @@
+
+name: Build SpiderFoot APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Create Android Project
+        shell: bash
+        run: |
+          mkdir -p app/src/main/java/com/spiderfoot/mobile
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "SpiderFoot"
+          include ':app'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.spiderfoot.mobile'
+              compileSdk 35
+
+              defaultConfig {
+                  applicationId 'com.spiderfoot.mobile'
+                  minSdk 23
+                  targetSdk 28
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <application
+                  android:theme="@android:style/Theme.Material.NoActionBar"
+                  android:label="SpiderFoot"
+                  android:usesCleartextTraffic="true">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/spiderfoot/mobile/MainActivity.java <<'EOF'
+          package com.spiderfoot.mobile;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.widget.*;
+          import android.view.ViewGroup;
+
+          public class MainActivity extends Activity {
+              @Override
+              protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+
+                  LinearLayout layout = new LinearLayout(this);
+                  layout.setOrientation(1);
+                  layout.setPadding(16,16,16,16);
+
+                  TextView title = new TextView(this);
+                  title.setText("SPIDERFOOT OSINT");
+                  title.setTextSize(24);
+                  layout.addView(title);
+
+                  EditText url = new EditText(this);
+                  url.setHint("Enter SpiderFoot Server URL");
+                  layout.addView(url);
+
+                  Button connect = new Button(this);
+                  connect.setText("CONNECT TO SERVER");
+                  layout.addView(connect);
+
+                  WebView web = new WebView(this);
+                  web.getSettings().setJavaScriptEnabled(true);
+                  web.getSettings().setDomStorageEnabled(true);
+                  web.setWebViewClient(new WebViewClient());
+
+                  layout.addView(web, new LinearLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+
+                  connect.setOnClickListener(v -> {
+                      String address = url.getText().toString().trim();
+                      if (!address.startsWith("http://") &&
+                          !address.startsWith("https://")) {
+                          address = "http://" + address;
+                      }
+                      web.loadUrl(address);
+                  });
+
+                  setContentView(layout);
+              }
+          }
+          EOF
+
+      - name: Build Android APK
+        run: gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SpiderFoot-Android-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
